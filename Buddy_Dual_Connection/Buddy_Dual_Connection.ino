@@ -4,7 +4,7 @@
 #include "LocalPage.h"
 #include <Update.h>
 #include <esp_ota_ops.h>
-#define BUDDY_VERSION "1.2.1"
+#define BUDDY_VERSION "1.2.2"
 #include <BLEDevice.h>
 #include <BLEServer.h>
 #include <BLEUtils.h>
@@ -205,6 +205,14 @@ void eyeDraw(int st, int cx, int cy, float hf, float pxf, float pyf, int sd) {
       rr(cx - 18, cy - h / 2, 36, h, 16);
       if (h > 20) fillEll(cx + px, cy + py, 3, (int)(h * 0.36f), BK);
       break;
+    case 10: {
+      int q=h/2; display.fillTriangle(cx,cy-q,cx-18,cy,cx+18,cy,WH); display.fillTriangle(cx,cy+q,cx-18,cy,cx+18,cy,WH); break; }
+    case 11: {
+      int q=h/2; display.fillTriangle(cx,cy-q,cx-6,cy+q,cx+6,cy+q,WH); display.fillTriangle(cx-17,cy-5,cx+17,cy-5,cx,cy+q,WH); break; }
+    case 12:
+      if(h>10){display.drawCircle(cx,cy, min(16,h/2),WH);display.drawCircle(cx,cy,min(15,h/2-1),WH);dot(cx,cy,3,WH);}else rr(cx-14,cy,28,3,1);break;
+    case 13:
+      if(h>10){display.drawLine(cx-13,cy-10,cx+13,cy+10,WH);display.drawLine(cx-13,cy+10,cx+13,cy-10,WH);display.drawLine(cx-13,cy-9,cx+13,cy+11,WH);display.drawLine(cx-13,cy+9,cx+13,cy-11,WH);}else rr(cx-14,cy,28,3,1);break;
     default:
       display.fillRect(cx - 17, cy - h / 2, 34, h, WH);
       if (h > 20) {
@@ -1310,6 +1318,7 @@ void homeTouch() {
     if(action==7){changeState(S_SETTINGS);return;}
     if(action==1)cfg.home=1;
     if(action==2)cfg.home=0;
+    if(action>=10 && action<=23){cfg.eye=action-10;cfg.home=0;}
     if(action==3){cfg.home=3;nameAt=millis();}
     if(action==4){cfg.home=2;messageAt=millis();}
     if(action==6)cfg.home=4;
@@ -1387,12 +1396,12 @@ String executeCommand(const char* data){
   else if(otaActive){result="update_busy";}
   else if(op=="notify"){noticeText=String(d["text"]|"").substring(0,63);noticeUntil=millis()+3000;}
 
-  else if(op=="eyes"){cfg.eye=constrain((int)(d["eye"]|0),0,9);cfg.anim=constrain((int)(d["anim"]|0),0,5);cfg.home=0;changed=true;}
+  else if(op=="eyes"){cfg.eye=constrain((int)(d["eye"]|0),0,13);cfg.anim=constrain((int)(d["anim"]|0),0,5);cfg.home=0;changed=true;}
   else if(op=="name"){setStr(cfg.name,sizeof cfg.name,d["text"]|"");nameEffect=constrain((int)(d["effect"]|0),0,3);nameSize=constrain((int)(d["size"]|3),1,3);cfg.home=3;nameAt=millis();changed=true;}
   else if(op=="text"){setStr(cfg.msg,sizeof cfg.msg,d["text"]|"");messageSize=constrain((int)(d["size"]|2),1,3);messageEffect=constrain((int)(d["effect"]|0),0,3);messageAt=millis();cfg.home=2;changed=true;}
   else if(op=="touchMap"){
     JsonArray arr=d["map"].as<JsonArray>(); uint8_t next[10]; bool valid=arr.size()==10;
-    if(valid)for(int i=0;i<10;i++){int v=arr[i]|-1;if(v<0||v>7){valid=false;break;}next[i]=v;}
+    if(valid)for(int i=0;i<10;i++){int v=arr[i]|-1;if(v<0||(v>7&&(v<10||v>23))){valid=false;break;} if(v>=10){for(int j=0;j<i;j++)if(next[j]==v)valid=false;}next[i]=v;}
     if(!valid)result="bad_touch_map";
     else if(prefs.putBytes("touchMap",next,10)!=10)result="save_failed";
     else memcpy(touchMap,next,10);
@@ -1445,7 +1454,7 @@ void setup(){
  Serial.begin(115200);pinMode(TOUCH_PIN,INPUT);Wire.begin(SDA_PIN,SCL_PIN);Wire.setClock(100000);
  if(!display.begin(SSD1306_SWITCHCAPVCC,OLED_ADDR,false,false)){while(true)delay(1000);}display.setTextWrap(false);makeCode();prefs.begin("eyebuddy",false);
  messageEffect=constrain((int)prefs.getUChar("msgEffect",0),0,3);cfg.home=prefs.getUChar("home",0);cfg.eye=prefs.getUChar("eye",0);cfg.anim=prefs.getUChar("anim",0);nameEffect=prefs.getUChar("effect",0);nameSize=constrain((int)prefs.getUChar("nameSize",3),1,3);messageSize=constrain((int)prefs.getUChar("msgSize",2),1,3);
- if(prefs.getBytesLength("touchMap")==10){uint8_t saved[10];if(prefs.getBytes("touchMap",saved,10)==10){bool valid=true;for(int i=0;i<10;i++)if(saved[i]>7)valid=false;if(valid)memcpy(touchMap,saved,10);}}
+ if(prefs.getBytesLength("touchMap")==10){uint8_t saved[10];if(prefs.getBytes("touchMap",saved,10)==10){bool valid=true;for(int i=0;i<10;i++)if(saved[i]>7&&(saved[i]<10||saved[i]>23))valid=false;if(valid)memcpy(touchMap,saved,10);}}
  setStr(cfg.name,sizeof cfg.name,prefs.getString("name","").c_str());setStr(cfg.msg,sizeof cfg.msg,prefs.getString("homeMsg","").c_str());imgLoaded=prefs.getBytesLength("photo")==1024&&prefs.getBytes("photo",imgBuf,1024)==1024;cfg.hasImg=imgLoaded;cfg.weather=false;cfg.countdown=false;
  uint8_t mode=prefs.getUChar("bleMode",0);if(!mode){mode=chooseMode();prefs.putUChar("bleMode",mode);}if(mode==2)startMobile();else if(mode==3)startWifi();randomSeed(esp_random());
 }
